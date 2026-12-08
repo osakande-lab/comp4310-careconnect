@@ -13,6 +13,26 @@ from urllib.parse import parse_qs, urlsplit
 import scheduling as s
 
 
+LOGO = """<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+<rect width="48" height="48" rx="14" fill="#154f46"/>
+<path d="M10 28 19 15l7 10 4-6 8 11" fill="none" stroke="#d9ebaf" stroke-width="3.4" stroke-linejoin="round"/>
+<path d="M10 34q7-5 14-2t14-2" fill="none" stroke="#f7f4df" stroke-width="3" stroke-linecap="round"/></svg>"""
+
+LANDSCAPE = """<svg class="landscape" viewBox="0 0 500 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs><g id="pine"><path d="M0 0-9 19h5l-9 15h8l-11 16h14v8h4v-8h14L5 34h8L4 19h5Z"/></g></defs>
+<rect width="500" height="300" fill="#ebebd4"/><circle cx="336" cy="78" r="39" fill="#edaa69"/>
+<path d="M0 161Q62 119 120 130T228 113t117-9q70-29 155-22v218H0Z" fill="#b8c9ac"/>
+<path d="M0 186q72-16 129-42t92-2q63 17 145-18t134-13v189H0Z" fill="#789e87"/>
+<path d="M0 189q100-29 188-15t160-15q88-28 152-15v156H0Z" fill="#447768"/>
+<path d="M0 197q117-20 222-8t278-26v137H0Z" fill="#a8c9b8"/>
+<g fill="none" stroke="#e8ebce" stroke-width="2" stroke-linecap="round"><path d="M191 206h69m18 0h29m-81 12h100m31-23h46m-219 44h60m42-6h55m52-23h47"/></g>
+<path d="M0 199q58-10 105 13t121 28q-45 10-95 7t-131 19Z" fill="#436c59"/>
+<g fill="#355f50"><use href="#pine" transform="translate(36 116) scale(1.65)"/><use href="#pine" transform="translate(67 147) scale(1.25)"/><use href="#pine" transform="translate(93 170) scale(.92)"/></g>
+<path d="M0 245q74-18 147 9t165 11q112-23 188-21v56H0Z" fill="#214e43"/>
+<g fill="#214e43"><use href="#pine" transform="translate(452 177) scale(1.3)"/><use href="#pine" transform="translate(476 128) scale(2.1)"/></g>
+</svg>"""
+
+
 def h(value):
     return escape(str(value or ""), quote=True)
 
@@ -35,7 +55,7 @@ def form(token, action, content, label, target=0):
 
 def table(headers, rows, empty):
     if not rows:
-        return f"<p>{h(empty)}</p>"
+        return f'<p class="empty">{h(empty)}</p>'
     headings = "".join(f"<th scope='col'>{h(title)}</th>" for title in headers)
     body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
     return f"<div class='table'><table><thead><tr>{headings}</tr></thead><tbody>{body}</tbody></table></div>"
@@ -49,13 +69,15 @@ def patient_view(db, actor, token, query, now):
         <label>Visit type<select name="kind">{options(zip(s.KINDS,s.KINDS), query.get('kind',''), 'All types')}</select></label>
         <label>Date (UTC)<input type="date" name="day" value="{h(query.get('day'))}"></label>
         <button>Search</button></form>"""]
-    rows = []
+    cards = []
     for slot in s.available(db, query, now):
         policy = "Registered patients only" if slot["registered_only"] else "Accepts new patients"
-        rows.append((f"{h(slot['name'])}<br>{h(slot['phone'])}<br>{policy}",
-                     f"{h(slot['service'])}<br>{h(slot['kind'])}<br>{date(slot['starts'])}",
-                     form(token, "request", "", "Request", slot["id"])))
-    sections.append(table(("Clinic", "Appointment", "Action"), rows, "No matching open appointments.") + "</section>")
+        cards.append(f"""<article class="slot"><span class="kind">{h(slot['kind'])}</span>
+          <h3>{h(slot['name'])}</h3><p>{h(slot['service'])}</p><p class="slot-date">{date(slot['starts'])}</p>
+          <p class="detail">{policy}<br>{h(slot['phone'])}</p>
+          {form(token, "request", "", "Request", slot["id"])}</article>""")
+    results = "".join(cards) or '<p class="empty">No matching open appointments.</p>'
+    sections.append(f'<div class="results">{results}</div></section>')
     bookings = db.execute("""SELECT b.*, c.name, s.starts FROM bookings b JOIN slots s ON s.id=b.slot
         JOIN clinics c ON c.id=s.clinic WHERE patient=? ORDER BY b.id DESC""", (actor["id"],)).fetchall()
     rows = [(h(b["name"]), date(b["starts"]), h(b["status"]),
@@ -204,20 +226,25 @@ class Handler(BaseHTTPRequestHandler):
                 query = {key: values[0] for key, values in parse_qs(url.query).items()}
                 content = patient_view(db, actor, state["csrf"], query, now) if actor["role"] == "patient" else staff_view(db, actor, state["csrf"], now)
                 title = h(actor["name"])
+                workspace = "Patient workspace" if actor["role"] == "patient" else "Clinic workspace"
                 controls = form(state["csrf"],"logout","","Switch demo account")
             else:
                 users = db.execute("SELECT * FROM users ORDER BY id").fetchall()
                 fields = f'<label>Demo account<select name="account">{options([(u["id"],u["name"]) for u in users])}</select></label>'
-                content = "<section>" + form(state["csrf"],"login",fields,"Open demo account") + "</section>"
-                title = "Appointment access"
+                content = '<section class="account"><h2>Choose a demo account</h2><p>Explore as a patient or manage requests as clinic staff.</p>' + form(state["csrf"],"login",fields,"Open demo account") + "</section>"
+                title = "Care closer to home."
+                workspace = "Rural appointment access"
                 controls = ""
         message = state.pop("message", "")
         status = f'<p class="status" role="status">{h(message)}</p>' if message else ""
         page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
           <meta name="viewport" content="width=device-width,initial-scale=1">
           <title>{title} | CareConnect</title><link href="/style.css" rel="stylesheet"></head>
-          <body><header><div><strong>CareConnect</strong><p>Local demo · Fictional records</p></div>{controls}</header>
-          <main><h1>{title}</h1>{status}{content}</main></body></html>"""
+          <body><header><div class="bar"><a class="brand" href="/">{LOGO}<strong>CareConnect</strong></a>
+          <div class="tools"><span>Local demo · Fictional records</span>{controls}</div></div></header>
+          <main><div class="hero {'compact' if actor else 'welcome'}"><div class="intro"><p class="eyebrow">{workspace}</p>
+          <h1>{title}</h1>{'' if actor else '<p class="lead">Find an appointment across rural clinics, request a visit, or join a waitlist for an earlier opening.</p>'}</div>
+          {LANDSCAPE}</div>{status}{content}</main></body></html>"""
         self.reply(200, page.encode(), token=token if new else "")
 
     def do_POST(self):
