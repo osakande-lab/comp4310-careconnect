@@ -1,7 +1,7 @@
 # CareConnect
 
 COMP 4310 Web Health Informatics, Lakehead University  
-P4 prototype by Oluwatolayomi Akande
+Final project prototype · CareConnect
 
 CareConnect demonstrates cross-clinic appointment discovery and cancellation reuse for rural and remote communities. Its data is fictional. The application runs only on localhost and uses demo account switching. It is intended for a lab demonstration.
 
@@ -10,10 +10,10 @@ CareConnect demonstrates cross-clinic appointment discovery and cancellation reu
 Requires Python 3.11 or newer. There are no third-party dependencies, environment variables or credentials.
 
 ```text
-python app.py --reset
+python app.py
 ```
 
-Open http://127.0.0.1:8000. The command resets the default fictional database to three clinics, three appointment slots, three patient accounts and two clinic staff accounts. The schema is in `schema.sql`, and the seed is in `scheduling.py`. Dates are displayed in UTC and start relative to the time the demo database is reset. Stop the server before resetting. Use `--port 8001` if port 8000 is occupied. The normal offer window is 30 minutes, capped at the appointment start. Use `--offer-seconds 60` for a separate expiry demonstration.
+Open http://127.0.0.1:8000. On first launch, the app creates the default fictional database to three clinics, three appointment slots, three patient accounts and two clinic staff accounts. The schema is in `schema.sql`, and the seed is in `scheduling.py`. Dates are displayed in UTC and start relative to the time the demo database is reset. To replay the demonstration from a clean seed, stop the server and run `python app.py --reset`. This replaces the default demo database. Use `--port 8001` if port 8000 is occupied. The normal offer window is 30 minutes, capped at the appointment start. Use `--offer-seconds 60` for a separate expiry demonstration.
 
 ## Lab demo
 
@@ -37,6 +37,10 @@ python -m unittest -v
 
 Six HTTP integration tests cover cross-clinic search, the complete cancellation-to-rebooking flow, simultaneous booking requests, role and ownership checks, expired offers and offer replay. Tests exercise the HTTP handler in memory with a temporary database and a controllable clock.
 
-## P5 work
+## Final scope and limitations
 
-Add staff slot creation and editing, staff-assisted booking, richer waitlist windows, and more comprehensive audit coverage. Expand the seed data and run the paired manual-versus-waitlist evaluation. Verify keyboard and narrow-screen usability, and measure search latency. The local demo account picker needs replacement if the application ever handles real identities.
+The tested application revision is `af016cd`. The patient workspace supports cross-clinic search, booking requests, cancellations, waitlist entries and offer responses. Clinic staff review bookings, inspect eligibility decisions and issue time-limited offers. Matching uses explicit rules for clinic registration, preferences, booking conflicts and queue order. The running system has no AI, ML or generative AI component.
+
+Slots come from the seed. Staff-assisted booking, staff slot creation and editing, custom time-of-day preferences and a comprehensive actor-attributed audit trail remain incomplete. Offers appear in the demo account and expire on a page load or action. Times are displayed in UTC.
+
+Six integration checks cover the small synthetic dataset. They do not establish clinical effectiveness, patient usability or performance at production scale.
